@@ -28,7 +28,7 @@ const PIECES = [
 
 // Canvas colors per theme (canvas can't read CSS variables for fillStyle directly)
 const THEMES = {
-  dark:  { grid: '#22222e', highlight: THEMES[theme].highlight, ghostAlpha: 0.2 },
+  dark:  { grid: '#22222e', highlight: 'rgba(255,255,255,0.12)', ghostAlpha: 0.2 },
   light: { grid: '#e3e5ee', highlight: 'rgba(255,255,255,0.35)', ghostAlpha: 0.35 },
 };
 
