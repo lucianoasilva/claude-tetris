@@ -100,6 +100,11 @@ body {
   letter-spacing: 1px;
 }
 
+.value.power {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
 #next-canvas {
   display: block;
   border: 1px solid var(--border);
@@ -170,8 +175,7 @@ kbd {
   color: var(--accent);
 }
 
-#restart-btn {
-  margin-top: 8px;
+.menu-btn {
   background: var(--accent);
   color: var(--on-accent);
   border: none;
@@ -184,12 +188,217 @@ kbd {
   transition: background 0.15s;
 }
 
-#restart-btn:hover {
+#restart-btn {
+  margin-top: 8px;
+}
+
+.menu-btn:hover {
   background: var(--accent-hover);
 }
 
+.menu-btn:focus-visible,
+.start-level select:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.menu-btn.secondary {
+  background: var(--kbd-bg);
+  color: var(--kbd-fg);
+  border: 1px solid var(--kbd-border);
+}
+
+.menu-btn.secondary:hover {
+  border-color: var(--accent);
+  background: var(--kbd-bg);
+}
+
+/* ---- Pause menu ---- */
+.pause-box .menu-btn {
+  width: 190px;
+}
+
+#pause-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: var(--accent);
+}
+
+.pause-controls {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.pause-controls.hidden {
+  display: none;
+}
+
+.start-level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.start-level select {
+  background: var(--kbd-bg);
+  color: var(--kbd-fg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---- High scores ---- */
+.hidden {
+  display: none !important;
+}
+
+.new-record {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.name-form label {
+  width: 100%;
+}
+
+.name-form input {
+  width: 140px;
+  background: var(--board-bg);
+  color: var(--fg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  user-select: text;
+}
+
+.name-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.name-form button {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.name-form button:hover {
+  background: var(--accent-hover);
+}
+
+.records {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 280px;
+}
+
+.records-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--board-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.records-table th {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--label);
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.records-table td {
+  padding: 4px 6px;
+}
+
+.records-table td:nth-child(2) {
+  text-align: left;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.records-table td:nth-child(3),
+.records-table td:nth-child(4) {
+  font-family: 'Courier New', Courier, monospace;
+  text-align: right;
+}
+
+.records-table tr.highlight td {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.records-table .empty td {
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.records-stats {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.records-stats span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ---- Theme toggle ---- */
-#theme-toggle {
+#theme-toggle,
+#skin-select {
   background: var(--kbd-bg);
   color: var(--kbd-fg);
   border: 1px solid var(--kbd-border);
@@ -200,6 +409,15 @@ kbd {
   text-align: left;
 }
 
-#theme-toggle:hover {
+#theme-toggle:hover,
+#skin-select:hover {
   border-color: var(--accent);
+}
+
+/* ---- Skins ---- */
+/* Neon draws glowing blocks on a black board, whatever the light/dark theme */
+[data-skin="neon"] #board,
+[data-skin="neon"] #next-canvas {
+  background: #000000;
+  border-color: #2a2a3a;
 }
