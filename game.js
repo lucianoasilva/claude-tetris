@@ -37,6 +37,37 @@ const THEMES = {
   light: { grid: '#e3e5ee', highlight: 'rgba(255,255,255,0.35)', ghostAlpha: 0.35 },
 };
 
+// Visual skins. Each `colors` array is aligned with COLORS: 0 = empty, 1–7 = pieces, 8 = WILD.
+// `drawBlock(context, px, py, size, fill, color)` paints one cell; `fill` is a color or, for WILD,
+// a rainbow gradient, and `color` is always a plain color string (used e.g. for the neon glow).
+// `grid` overrides the theme grid color; `starColor` is the color of the WILD ★.
+const SKINS = {
+  retro: {
+    colors: COLORS,
+    starColor: '#ffffff',
+    drawBlock: drawRetroBlock,
+  },
+  neon: {
+    colors: [null, '#00f0ff', '#fff200', '#ff2bd6', '#39ff14', '#ff3131', '#2f7bff', '#ff9900', '#ffffff'],
+    grid: '#16161f',
+    starColor: '#ffffff',
+    drawBlock: drawNeonBlock,
+  },
+  pastel: {
+    colors: [null, '#a8e6ef', '#fff1a8', '#d9bce9', '#bfe6bf', '#f7bcbc', '#bcd5f7', '#ffd6ae', '#ffffff'],
+    starColor: '#5a5a78',
+    drawBlock: drawPastelBlock,
+  },
+  pixel: {
+    colors: [null, '#3cbcfc', '#f8b800', '#9878f8', '#58d854', '#e45c10', '#0058f8', '#fc9838', '#ffffff'],
+    starColor: '#ffffff',
+    drawBlock: drawPixelBlock,
+  },
+};
+const SKIN_KEY = 'tetris-skin';
+// Texture dots for the pixel-art skin, as [col, row] on a 10×10 grid inside the block
+const PIXEL_DOTS = [[3, 3], [4, 3], [3, 4], [6, 5], [5, 6], [4, 7], [7, 7]];
+
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
 // Power-ups: a special 1x1 piece that triggers its effect where it lands
@@ -88,9 +119,11 @@ const recordsBody = document.getElementById('records-body');
 const bestComboEl = document.getElementById('best-combo');
 const maxLinesEl = document.getElementById('max-lines');
 const resetRecordsBtn = document.getElementById('reset-records-btn');
+const skinSelect = document.getElementById('skin-select');
 
-// UI preference, not game state: intentionally NOT reset by init() so restarting keeps the theme
+// UI preferences, not game state: intentionally NOT reset by init() so restarting keeps them
 let theme = 'dark';
+let skin = loadSkin();
 // UI preference: level the next game starts at (applied by init(), not reset by it)
 let startLevel = 1;
 // False only on the start screen, before the first game: the game state below is not set yet
@@ -325,24 +358,97 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
+  const s = SKINS[skin];
   const px = x * size, py = y * size;
   context.globalAlpha = alpha ?? 1;
-  if (colorIndex === WILD) {
-    const grad = context.createLinearGradient(px, py, px + size, py + size);
-    grad.addColorStop(0, '#e57373');
-    grad.addColorStop(0.33, '#ffd54f');
-    grad.addColorStop(0.66, '#81c784');
-    grad.addColorStop(1, '#64b5f6');
-    context.fillStyle = grad;
-  } else {
-    context.fillStyle = COLORS[colorIndex];
-  }
+  const color = s.colors[colorIndex];
+  const fill = colorIndex === WILD ? wildGradient(context, s.colors, px, py, size) : color;
+  s.drawBlock(context, px, py, size, fill, color);
+  // Reset the neon glow so it doesn't leak into the grid, icons or the NEXT preview
+  context.shadowBlur = 0;
+  context.shadowColor = 'transparent';
+  if (colorIndex === WILD) drawIcon(context, '★', px, py, size, s.starColor);
+  context.globalAlpha = 1;
+}
+
+// Rainbow fill for wildcard cells, built from the skin's Z, O, S and J colors
+function wildGradient(context, colors, px, py, size) {
+  const grad = context.createLinearGradient(px, py, px + size, py + size);
+  grad.addColorStop(0, colors[5]);
+  grad.addColorStop(0.33, colors[2]);
+  grad.addColorStop(0.66, colors[4]);
+  grad.addColorStop(1, colors[6]);
+  return grad;
+}
+
+// Retro: square blocks, flat colors and a thin top highlight
+function drawRetroBlock(context, px, py, size, fill) {
+  context.fillStyle = fill;
   context.fillRect(px + 1, py + 1, size - 2, size - 2);
-  // highlight
   context.fillStyle = THEMES[theme].highlight;
   context.fillRect(px + 1, py + 1, size - 2, 4);
-  if (colorIndex === WILD) drawIcon(context, '★', px, py, size, '#ffffff');
-  context.globalAlpha = 1;
+}
+
+// Neon: glowing outline over a dim translucent fill (meant for a black board)
+function drawNeonBlock(context, px, py, size, fill, color) {
+  const alpha = context.globalAlpha;
+  context.shadowColor = color;
+  context.shadowBlur = size * 0.5;
+  context.globalAlpha = alpha * 0.3;
+  context.fillStyle = fill;
+  context.fillRect(px + 3, py + 3, size - 6, size - 6);
+  context.globalAlpha = alpha;
+  context.strokeStyle = fill;
+  context.lineWidth = 2;
+  context.strokeRect(px + 3, py + 3, size - 6, size - 6);
+}
+
+// Rounded-rectangle path built with arcTo (works without ctx.roundRect)
+function roundRectPath(context, x, y, w, h, r) {
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + w, y, x + w, y + h, r);
+  context.arcTo(x + w, y + h, x, y + h, r);
+  context.arcTo(x, y + h, x, y, r);
+  context.arcTo(x, y, x + w, y, r);
+  context.closePath();
+}
+
+// Pastel: soft colors, rounded corners and a soft gloss
+function drawPastelBlock(context, px, py, size, fill) {
+  roundRectPath(context, px + 1.5, py + 1.5, size - 3, size - 3, size * 0.22);
+  context.fillStyle = fill;
+  context.fill();
+  context.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+  context.lineWidth = 1;
+  context.stroke();
+  roundRectPath(context, px + 5, py + 4, size - 10, size * 0.2, size * 0.1);
+  context.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  context.fill();
+}
+
+// Pixel art: 10×10 "pixel" texture with outline, bevel and dither dots
+function drawPixelBlock(context, px, py, size, fill) {
+  const p = size / 10;
+  context.fillStyle = fill;
+  context.fillRect(px, py, size, size);
+  // dark outline
+  context.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  context.fillRect(px, py, size, p);
+  context.fillRect(px, py + size - p, size, p);
+  context.fillRect(px, py + p, p, size - 2 * p);
+  context.fillRect(px + size - p, py + p, p, size - 2 * p);
+  // light bevel (top / left)
+  context.fillStyle = 'rgba(255, 255, 255, 0.5)';
+  context.fillRect(px + p, py + p, size - 3 * p, p);
+  context.fillRect(px + p, py + 2 * p, p, size - 4 * p);
+  // dark bevel (bottom / right)
+  context.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  context.fillRect(px + 2 * p, py + size - 2 * p, size - 3 * p, p);
+  context.fillRect(px + size - 2 * p, py + 2 * p, p, size - 4 * p);
+  // texture
+  context.fillStyle = 'rgba(255, 255, 255, 0.3)';
+  for (const [c, r] of PIXEL_DOTS) context.fillRect(px + c * p, py + r * p, p, p);
 }
 
 function drawIcon(context, icon, px, py, size, color) {
@@ -376,7 +482,7 @@ function drawPiece(context, piece, ox, oy, size, alpha) {
 }
 
 function drawGrid() {
-  ctx.strokeStyle = THEMES[theme].grid;
+  ctx.strokeStyle = SKINS[skin].grid || THEMES[theme].grid;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -675,7 +781,15 @@ function init() {
   animId = requestAnimationFrame(loop);
 }
 
+const GAME_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'KeyX', 'Space', 'KeyP', 'Escape'];
+
 document.addEventListener('keydown', e => {
+  // If the skin selector kept focus (e.g. reselecting the same skin fires no "change"),
+  // don't let game keys change it: drop focus and handle them as game input
+  if (e.target === skinSelect && GAME_KEYS.includes(e.code)) {
+    e.preventDefault();
+    skinSelect.blur();
+  }
   // Typing in a text field (player name) must not move pieces or open the menu
   if (e.target instanceof HTMLInputElement) return;
   // Start screen: no game to pause or control yet
@@ -749,4 +863,33 @@ themeBtn.addEventListener('click', () => {
   themeBtn.blur();
 });
 
+// Saved skin, falling back to retro if storage is unavailable or the value is unknown
+function loadSkin() {
+  try {
+    const saved = localStorage.getItem(SKIN_KEY);
+    return Object.hasOwn(SKINS, saved) ? saved : 'retro';
+  } catch {
+    return 'retro';
+  }
+}
+
+function applySkin(name) {
+  skin = Object.hasOwn(SKINS, name) ? name : 'retro';
+  document.documentElement.dataset.skin = skin;
+  skinSelect.value = skin;
+}
+
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  try { localStorage.setItem(SKIN_KEY, skin); } catch { /* storage unavailable: keep it for this session */ }
+  // Repaint so the change shows even while paused or after game over
+  if (started) {
+    draw();
+    drawNext();
+  }
+  // Give focus back to the game so arrows/Space don't change the selection
+  skinSelect.blur();
+});
+
+applySkin(skin);
 showStartScreen();
