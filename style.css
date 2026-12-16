@@ -194,7 +194,8 @@ kbd {
 }
 
 /* ---- Theme toggle ---- */
-#theme-toggle {
+#theme-toggle,
+#skin-select {
   background: var(--kbd-bg);
   color: var(--kbd-fg);
   border: 1px solid var(--kbd-border);
@@ -205,6 +206,15 @@ kbd {
   text-align: left;
 }
 
-#theme-toggle:hover {
+#theme-toggle:hover,
+#skin-select:hover {
   border-color: var(--accent);
+}
+
+/* ---- Skins ---- */
+/* Neon draws glowing blocks on a black board, whatever the light/dark theme */
+[data-skin="neon"] #board,
+[data-skin="neon"] #next-canvas {
+  background: #000000;
+  border-color: #2a2a3a;
 }

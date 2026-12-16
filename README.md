@@ -18,6 +18,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
   - [Power-ups](#power-ups)
+  - [Skins](#skins)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -45,6 +46,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Power-ups aleatorios**: cada 5 líneas aparece una pieza especial (Bomba, Rayo, Tinte, Gravedad o Congelar). Ver [Power-ups](#power-ups).
 - **Pausa** y **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: el modo oscuro es el predeterminado y un botón en el panel lateral alterna al modo claro (se mantiene al reiniciar la partida).
+- **Skins visuales**: Retro, Neon, Pastel y Pixel art, seleccionables desde el panel lateral sin recargar; la elección se guarda en `localStorage`. Ver [Skins](#skins).
 
 ---
 
@@ -109,6 +111,23 @@ Cada **5 líneas** eliminadas, la siguiente pieza de la cola (visible en `NEXT`)
 
 ---
 
+## Skins
+
+El selector `SKIN` del panel lateral cambia la apariencia de los bloques (tablero, pieza fantasma y vista `NEXT`) al instante, incluso en pausa o tras el Game Over:
+
+| Skin      | Aspecto                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| Retro     | Bloques cuadrados con colores planos (el estilo original). Es la skin predeterminada.       |
+| Neon      | Fondo negro y bloques con contorno brillante (efecto _glow_ con `shadowBlur`).              |
+| Pastel    | Colores suaves y bordes redondeados.                                                         |
+| Pixel art | Cada bloque lleva una textura de píxeles con contorno, relieve y puntos de tramado.         |
+
+- La skin elegida se guarda en `localStorage` (clave `tetris-skin`) y se restaura al recargar; si el valor guardado no es válido se usa Retro.
+- Es independiente del tema claro / oscuro: Neon siempre usa el tablero negro, pero el resto de la página sigue el tema.
+- Los comodines ★ mantienen su degradado arcoíris y los power-ups su icono en todas las skins.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -118,12 +137,12 @@ El juego se compone de tres archivos que cooperan:
 Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
-- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `POWER-UP` (último power-up activado o cuenta atrás de Congelar), vista de la siguiente pieza, el botón de tema claro/oscuro y la lista de controles.
+- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `POWER-UP` (último power-up activado o cuenta atrás de Congelar), vista de la siguiente pieza, el botón de tema claro/oscuro, el selector de skin y la lista de controles.
 - Un overlay para los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
 
-Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipografía monoespaciada para los marcadores y _backdrop blur_ en los overlays. Los colores se definen como variables CSS en `:root` (tema oscuro) y se sobrescriben con `[data-theme="light"]` para el tema claro.
+Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipografía monoespaciada para los marcadores y _backdrop blur_ en los overlays. Los colores se definen como variables CSS en `:root` (tema oscuro) y se sobrescriben con `[data-theme="light"]` para el tema claro. La skin Neon pinta el fondo del tablero de negro mediante `[data-skin="neon"]`.
 
 ### 3. `game.js`
 
@@ -140,6 +159,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2` (0.35 en el tema claro).
 - **Tema** (`THEMES`, `theme`): el canvas toma de aquí el color de la cuadrícula, el brillo de los bloques y la opacidad del ghost; `theme` no se reinicia en `init()`.
+- **Skins** (`SKINS`, `skin`): cada skin tiene su propia paleta de 9 colores alineada con `COLORS` (0 vacío, 1–7 piezas, 8 comodín) y su función de dibujo (`drawRetroBlock`, `drawNeonBlock`, `drawPastelBlock`, `drawPixelBlock`); `drawBlock` delega en la de la skin activa y después restablece `shadowBlur`. `loadSkin()` la lee de `localStorage` al arrancar y `skin` tampoco se reinicia en `init()`.
 
 ### Flujo del juego
 
@@ -181,8 +201,8 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 ```
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
-├── style.css       # Estilos del juego (tema oscuro y claro)
-├── game.js         # Toda la lógica del Tetris (~450 líneas)
+├── style.css       # Estilos del juego (tema oscuro y claro, skins)
+├── game.js         # Toda la lógica del Tetris (~630 líneas)
 └── README.md
 ```
 
@@ -197,7 +217,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores + comodín   |
+| `COLORS`       | Paleta de colores por tipo de pieza (skin Retro) | 7 colores + comodín |
+| `SKINS`        | Paleta y función de dibujo de cada skin  | 4 skins               |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 | `POWERUPS`     | Nombre, icono y color de cada power-up   | 5 power-ups           |
