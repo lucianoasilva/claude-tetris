@@ -17,6 +17,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
+  - [Menú de pausa](#menú-de-pausa)
   - [Power-ups](#power-ups)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
@@ -41,9 +42,10 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Pieza fantasma** (_ghost piece_): muestra dónde aterrizará la pieza actual.
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
-- **Niveles** que aumentan cada 10 líneas y aceleran la caída.
+- **Niveles** que aumentan cada 10 líneas y aceleran la caída, con **nivel inicial** configurable (1–10).
 - **Power-ups aleatorios**: cada 5 líneas aparece una pieza especial (Bomba, Rayo, Tinte, Gravedad o Congelar). Ver [Power-ups](#power-ups).
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de pausa** (`P` o `Escape`) con Reanudar, Reiniciar, Ver controles y selector de nivel inicial. Ver [Menú de pausa](#menú-de-pausa).
+- **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: el modo oscuro es el predeterminado y un botón en el panel lateral alterna al modo claro (se mantiene al reiniciar la partida).
 
 ---
@@ -87,9 +89,20 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
-| `P`       | Pausar / reanudar                 |
+| `P` / `Escape` | Abrir / cerrar el menú de pausa |
 
 ---
+
+## Menú de pausa
+
+Al pulsar `P` o `Escape` el juego se detiene y aparece un menú con:
+
+- **Reanudar**: cierra el menú y continúa la partida (también con `P` o `Escape`). El temporizador de caída se reinicia, así que la pieza no baja de golpe al volver.
+- **Reiniciar**: empieza una partida nueva sin recargar la página.
+- **Ver controles**: muestra u oculta la lista de teclas dentro del menú.
+- **Nivel inicial**: selector del 1 al 10 con el nivel con el que empezará la **próxima** partida (no cambia la actual). La velocidad inicial es la de ese nivel y el nivel sigue subiendo cada 10 líneas a partir de él. La elección se mantiene al reiniciar.
+
+Mientras el menú está abierto se ignoran todas las teclas de juego (flechas, `X`, `Espacio`), y al cerrarlo se quita el foco de los botones para que `Espacio`/`Enter` no vuelvan a pulsarlos.
 
 ## Power-ups
 
@@ -119,7 +132,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `POWER-UP` (último power-up activado o cuenta atrás de Congelar), vista de la siguiente pieza, el botón de tema claro/oscuro y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para **GAME OVER** y otro para el **menú de pausa** (botones Reanudar, Reiniciar y Ver controles, lista de teclas y selector `Nivel inicial`).
 
 ### 2. `style.css`
 
@@ -137,9 +150,10 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa (`isRowComplete`: sin huecos, o con no más huecos que comodines) se elimina y se inserta una vacía en la cima.
 - **Power-ups** (`nextPiece`, `powerUpPiece`, `applyPowerUp`): cada `POWERUP_LINES` líneas se marca un power-up pendiente y la siguiente pieza generada es una de 1 × 1 con la propiedad `power`. En `lockPiece()` no se fija en el tablero: se aplica su efecto (`destroyCell`, `compactBoard`, `mostCommonColor`…) y después se llama a `clearLines()`. Congelar usa `freezeLeft`, que `loop` descuenta en lugar de acumular `dropAccum`.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
-- **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Nivel y velocidad**: la partida empieza en `startLevel` (elegido en el menú de pausa y guardado en `baseLevel` por `init()`); el nivel es `baseLevel + floor(lines / 10)`, así que nunca baja del inicial. La velocidad de caída (`dropIntervalFor`) se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Pausa** (`openPauseMenu`, `closePauseMenu`, `togglePause`): al abrir se cancela el `requestAnimationFrame`; al cerrar se reinician `lastTime` y `dropAccum` y se quita el foco del elemento activo (`blurActive`). Con `paused` activo el `keydown` ignora todas las teclas de juego.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2` (0.35 en el tema claro).
-- **Tema** (`THEMES`, `theme`): el canvas toma de aquí el color de la cuadrícula, el brillo de los bloques y la opacidad del ghost; `theme` no se reinicia en `init()`.
+- **Tema** (`THEMES`, `theme`): el canvas toma de aquí el color de la cuadrícula, el brillo de los bloques y la opacidad del ghost; `theme` no se reinicia en `init()` (igual que `startLevel`).
 
 ### Flujo del juego
 
@@ -157,7 +171,8 @@ init()
      ├─ draw()  (grid + tablero + ghost + pieza actual)
      └─ requestAnimationFrame(loop)
 
-   keydown → mover / rotar / soft-drop / hard-drop / pausa
+   keydown → mover / rotar / soft-drop / hard-drop
+   P / Escape → openPauseMenu() ⇄ closePauseMenu()  (con el menú abierto se ignoran las teclas de juego)
 ```
 
 Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
@@ -182,7 +197,7 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (tema oscuro y claro)
-├── game.js         # Toda la lógica del Tetris (~450 líneas)
+├── game.js         # Toda la lógica del Tetris (~560 líneas)
 └── README.md
 ```
 
@@ -199,7 +214,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
 | `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores + comodín   |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
-| `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+| `dropInterval` | Velocidad de caída en ms (`dropIntervalFor(level)`) | `1000` en nivel 1 |
+| `MAX_START_LEVEL` | Nivel inicial máximo seleccionable en el menú de pausa | `10`     |
 | `POWERUPS`     | Nombre, icono y color de cada power-up   | 5 power-ups           |
 | `POWERUP_LINES` | Líneas necesarias para que aparezca un power-up | `5`         |
 | `POWERUP_BLOCK_SCORE` | Puntos por bloque destruido (Bomba / Rayo) × nivel | `10` |
