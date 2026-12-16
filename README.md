@@ -19,6 +19,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
   - [Controles](#controles)
   - [Menú de pausa](#menú-de-pausa)
   - [Power-ups](#power-ups)
+  - [Tabla de records](#tabla-de-records)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -44,6 +45,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída, con **nivel inicial** configurable (1–10).
 - **Power-ups aleatorios**: cada 5 líneas aparece una pieza especial (Bomba, Rayo, Tinte, Gravedad o Congelar). Ver [Power-ups](#power-ups).
+- **Pantalla de inicio** con la tabla de records: la partida empieza al pulsar **Jugar**.
+- **Tabla de records local** (top 5 con nombre, mejor combo y líneas máximas) guardada en `localStorage`. Ver [Tabla de records](#tabla-de-records).
 - **Menú de pausa** (`P` o `Escape`) con Reanudar, Reiniciar, Ver controles y selector de nivel inicial. Ver [Menú de pausa](#menú-de-pausa).
 - **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: el modo oscuro es el predeterminado y un botón en el panel lateral alterna al modo claro (se mantiene al reiniciar la partida).
@@ -122,6 +125,17 @@ Cada **5 líneas** eliminadas, la siguiente pieza de la cola (visible en `NEXT`)
 
 ---
 
+## Tabla de records
+
+Las mejores puntuaciones se guardan en el navegador (`localStorage`), así que sobreviven a recargar la página:
+
+- **Top 5** con nombre del jugador, puntos y líneas. Se muestra en la pantalla de inicio y en el overlay de **Game Over**.
+- Si la puntuación de la partida entra en el top 5, el Game Over lo anuncia (con el puesto) y pide un nombre (máx. 12 caracteres; se propone el último usado). Al pulsar `Enter` o **Guardar**, la entrada aparece resaltada en la tabla. Mientras se escribe, las teclas no mueven piezas.
+- Debajo de la tabla se muestran el **mejor combo** (piezas seguidas que eliminan al menos una línea) y las **líneas máximas** conseguidas en una partida. Se guardan aparte del top 5, aunque la partida no entre en él.
+- El botón **Borrar records** (con confirmación) vacía la tabla y estas dos estadísticas.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -132,7 +146,8 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `POWER-UP` (último power-up activado o cuenta atrás de Congelar), vista de la siguiente pieza, el botón de tema claro/oscuro y la lista de controles.
-- Un overlay para **GAME OVER** y otro para el **menú de pausa** (botones Reanudar, Reiniciar y Ver controles, lista de teclas y selector `Nivel inicial`).
+- Un overlay para la pantalla de inicio y el estado **GAME OVER**, con el formulario de nombre, la tabla de records (`#records`) y el botón **Jugar** / **Reiniciar**.
+- Un overlay para el **menú de pausa** (botones Reanudar, Reiniciar y Ver controles, lista de teclas y selector `Nivel inicial`).
 
 ### 2. `style.css`
 
@@ -153,11 +168,15 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Nivel y velocidad**: la partida empieza en `startLevel` (elegido en el menú de pausa y guardado en `baseLevel` por `init()`); el nivel es `baseLevel + floor(lines / 10)`, así que nunca baja del inicial. La velocidad de caída (`dropIntervalFor`) se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Pausa** (`openPauseMenu`, `closePauseMenu`, `togglePause`): al abrir se cancela el `requestAnimationFrame`; al cerrar se reinician `lastTime` y `dropAccum` y se quita el foco del elemento activo (`blurActive`). Con `paused` activo el `keydown` ignora todas las teclas de juego.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2` (0.35 en el tema claro).
+- **Combos** (`combo`, `maxCombo`): `clearLines()` suma 1 a `combo` si la pieza fijada elimina líneas y lo pone a 0 si no; `maxCombo` guarda el máximo de la partida.
+- **Records** (`loadHighScores`, `highScoreRank`, `saveHighScore`, `saveStats`, `renderHighScores`): leen y escriben `localStorage` (claves `tetris.highscores`, `tetris.stats` y `tetris.playerName`) protegidos con `try/catch` y validando el JSON. La tabla se construye con `textContent`, nunca con `innerHTML`.
 - **Tema** (`THEMES`, `theme`): el canvas toma de aquí el color de la cuadrícula, el brillo de los bloques y la opacidad del ghost; `theme` no se reinicia en `init()` (igual que `startLevel`).
 
 ### Flujo del juego
 
 ```
+showStartScreen()                   → overlay con records y botón Jugar
+  ↓ (clic en Jugar)
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -175,7 +194,7 @@ init()
    P / Escape → openPauseMenu() ⇄ closePauseMenu()  (con el menú abierto se ignoran las teclas de juego)
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()`: guarda el mejor combo y las líneas (`saveStats`), muestra el overlay de **Game Over** con la tabla de records y, si la puntuación entra en el top 5, el campo de nombre.
 
 ---
 
@@ -197,7 +216,7 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (tema oscuro y claro)
-├── game.js         # Toda la lógica del Tetris (~560 líneas)
+├── game.js         # Toda la lógica del Tetris (~750 líneas)
 └── README.md
 ```
 
@@ -220,6 +239,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `POWERUP_LINES` | Líneas necesarias para que aparezca un power-up | `5`         |
 | `POWERUP_BLOCK_SCORE` | Puntos por bloque destruido (Bomba / Rayo) × nivel | `10` |
 | `FREEZE_MS`    | Duración de Congelar en ms               | `5000`                |
+| `HIGHSCORES_MAX` | Entradas de la tabla de records        | `5`                   |
+| `NAME_MAX_LENGTH` | Longitud máxima del nombre del jugador | `12`                 |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 
