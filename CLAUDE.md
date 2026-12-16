@@ -12,6 +12,6 @@ Vanilla JS Tetris on HTML5 Canvas. No build step and no dependencies: do not add
 
 ## Gotchas
 - `<canvas id="board">` width/height in index.html must equal `COLS*BLOCK` × `ROWS*BLOCK` from game.js; change both together.
-- Piece type index 1–7 is shared by `PIECES` (cell values) and `COLORS`; index 0 is empty. Keep them aligned when adding or reordering pieces.
+- Piece type index 1–7 is shared by `PIECES` (cell values) and `COLORS`; index 0 is empty and index 8 (`WILD`) is the wildcard cell, which exists only in `COLORS`. Keep them aligned when adding or reordering pieces.
 - Controls are listed in three places: the keydown handler in game.js, the controls list in index.html, and the README table.
 - All game state lives in module-level `let` variables reset by `init()`; new state must be initialized there too.

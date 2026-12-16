@@ -13,7 +13,12 @@ const COLORS = [
   '#e57373', // Z - red
   '#64b5f6', // J - light blue
   '#ffb74d', // L - orange
+  '#ffffff', // 8 - wildcard (drawn with a rainbow gradient, see drawBlock)
 ];
+
+// Board cell value for wildcard blocks created by the "tint" power-up.
+// Not a piece type: PIECES has no entry for it and randomPiece() never picks it.
+const WILD = 8;
 
 const PIECES = [
   null,
@@ -34,6 +39,19 @@ const THEMES = {
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+// Power-ups: a special 1x1 piece that triggers its effect where it lands
+const POWERUPS = {
+  bomb:    { name: 'Bomba',    icon: '💣', color: '#ff8a65' },
+  ray:     { name: 'Rayo',     icon: '⚡', color: '#fff176' },
+  tint:    { name: 'Tinte',    icon: '🎨', color: '#f48fb1' },
+  gravity: { name: 'Gravedad', icon: '⏬', color: '#b39ddb' },
+  freeze:  { name: 'Congelar', icon: '❄️', color: '#80deea' },
+};
+const POWERUP_KINDS = Object.keys(POWERUPS);
+const POWERUP_LINES = 5;          // a power-up appears every N cleared lines
+const POWERUP_BLOCK_SCORE = 10;   // points per block destroyed by bomb/ray (× level)
+const FREEZE_MS = 5000;           // how long "freeze" stops gravity
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -41,6 +59,7 @@ const nextCtx = nextCanvas.getContext('2d');
 const scoreEl = document.getElementById('score');
 const linesEl = document.getElementById('lines');
 const levelEl = document.getElementById('level');
+const powerEl = document.getElementById('power');
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
@@ -51,6 +70,7 @@ const themeBtn = document.getElementById('theme-toggle');
 let theme = 'dark';
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let linesToPowerUp, powerUpPending, freezeLeft;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -60,6 +80,20 @@ function randomPiece() {
   const type = Math.floor(Math.random() * 7) + 1;
   const shape = PIECES[type].map(row => [...row]);
   return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
+}
+
+function powerUpPiece() {
+  const power = POWERUP_KINDS[Math.floor(Math.random() * POWERUP_KINDS.length)];
+  return { type: 0, power, shape: [[1]], x: Math.floor(COLS / 2), y: 0 };
+}
+
+// Next piece to queue: a power-up if one was earned, otherwise a regular tetromino
+function nextPiece() {
+  if (powerUpPending) {
+    powerUpPending = false;
+    return powerUpPiece();
+  }
+  return randomPiece();
 }
 
 function collide(shape, ox, oy) {
@@ -103,10 +137,20 @@ function merge() {
         board[current.y + r][current.x + c] = current.shape[r][c];
 }
 
+// A row is complete when every gap can be covered by a wildcard in that same row
+function isRowComplete(row) {
+  let empty = 0, wild = 0;
+  for (const v of row) {
+    if (v === 0) empty++;
+    else if (v === WILD) wild++;
+  }
+  return empty <= wild;
+}
+
 function clearLines() {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
-    if (board[r].every(v => v !== 0)) {
+    if (isRowComplete(board[r])) {
       board.splice(r, 1);
       board.unshift(new Array(COLS).fill(0));
       cleared++;
@@ -118,8 +162,83 @@ function clearLines() {
     score += (LINE_SCORES[cleared] || 0) * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    linesToPowerUp -= cleared;
+    if (linesToPowerUp <= 0) {
+      linesToPowerUp += POWERUP_LINES;
+      powerUpPending = true;
+    }
     updateHUD();
   }
+}
+
+// Clears one cell; returns 1 if it held a block (for scoring)
+function destroyCell(r, c) {
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS || !board[r][c]) return 0;
+  board[r][c] = 0;
+  return 1;
+}
+
+// Most frequent regular color (1–7) on the board, or 0 if there is none
+function mostCommonColor() {
+  const counts = new Array(COLORS.length).fill(0);
+  for (const row of board)
+    for (const v of row)
+      if (v && v !== WILD) counts[v]++;
+  let best = 0;
+  for (let t = 1; t < counts.length; t++)
+    if (counts[t] > counts[best]) best = t;
+  return counts[best] ? best : 0;
+}
+
+// Drops every block to the bottom of its column, removing all holes
+function compactBoard() {
+  for (let c = 0; c < COLS; c++) {
+    const blocks = [];
+    for (let r = 0; r < ROWS; r++) if (board[r][c]) blocks.push(board[r][c]);
+    for (let r = 0; r < ROWS; r++) {
+      const i = r - (ROWS - blocks.length);
+      board[r][c] = i >= 0 ? blocks[i] : 0;
+    }
+  }
+}
+
+// Triggers the effect of a landed power-up; the power-up cell itself is consumed
+function applyPowerUp(piece) {
+  const { x, y, power } = piece;
+  let destroyed = 0;
+  switch (power) {
+    case 'bomb':
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++)
+          destroyed += destroyCell(y + dr, x + dc);
+      break;
+    case 'ray':
+      for (let c = 0; c < COLS; c++) destroyed += destroyCell(y, c);
+      for (let r = 0; r < ROWS; r++) destroyed += destroyCell(r, x);
+      break;
+    case 'tint': {
+      // Color of the block it landed on; if none (floor or a wildcard), the most common one
+      const below = y + 1 < ROWS ? board[y + 1][x] : 0;
+      const target = below && below !== WILD ? below : mostCommonColor();
+      if (target)
+        for (const row of board)
+          for (let c = 0; c < COLS; c++)
+            if (row[c] === target) row[c] = WILD;
+      break;
+    }
+    case 'gravity':
+      compactBoard();
+      break;
+    case 'freeze':
+      freezeLeft = FREEZE_MS;
+      break;
+  }
+  score += destroyed * POWERUP_BLOCK_SCORE * level;
+  showPower(`${POWERUPS[power].icon} ${POWERUPS[power].name}`);
+}
+
+function showPower(text) {
+  powerEl.textContent = text;
 }
 
 function ghostY() {
@@ -146,14 +265,15 @@ function softDrop() {
 }
 
 function lockPiece() {
-  merge();
+  if (current.power) applyPowerUp(current);
+  else merge();
   clearLines();
   spawn();
 }
 
 function spawn() {
   current = next;
-  next = randomPiece();
+  next = nextPiece();
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
@@ -168,14 +288,54 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const px = x * size, py = y * size;
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+  if (colorIndex === WILD) {
+    const grad = context.createLinearGradient(px, py, px + size, py + size);
+    grad.addColorStop(0, '#e57373');
+    grad.addColorStop(0.33, '#ffd54f');
+    grad.addColorStop(0.66, '#81c784');
+    grad.addColorStop(1, '#64b5f6');
+    context.fillStyle = grad;
+  } else {
+    context.fillStyle = COLORS[colorIndex];
+  }
+  context.fillRect(px + 1, py + 1, size - 2, size - 2);
   // highlight
   context.fillStyle = THEMES[theme].highlight;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  context.fillRect(px + 1, py + 1, size - 2, 4);
+  if (colorIndex === WILD) drawIcon(context, '★', px, py, size, '#ffffff');
   context.globalAlpha = 1;
+}
+
+function drawIcon(context, icon, px, py, size, color) {
+  context.fillStyle = color;
+  context.font = `${Math.round(size * 0.6)}px sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(icon, px + size / 2, py + size / 2 + 1);
+}
+
+function drawPowerUp(context, x, y, power, size, alpha) {
+  const px = x * size, py = y * size;
+  context.globalAlpha = alpha ?? 1;
+  context.fillStyle = POWERUPS[power].color;
+  context.fillRect(px + 1, py + 1, size - 2, size - 2);
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 2;
+  context.strokeRect(px + 2, py + 2, size - 4, size - 4);
+  drawIcon(context, POWERUPS[power].icon, px, py, size, '#000000');
+  context.globalAlpha = 1;
+}
+
+// Draws a whole piece (regular or power-up) with its top-left cell at (ox, oy)
+function drawPiece(context, piece, ox, oy, size, alpha) {
+  for (let r = 0; r < piece.shape.length; r++)
+    for (let c = 0; c < piece.shape[r].length; c++) {
+      if (!piece.shape[r][c]) continue;
+      if (piece.power) drawPowerUp(context, ox + c, oy + r, piece.power, size, alpha);
+      else drawBlock(context, ox + c, oy + r, piece.shape[r][c], size, alpha);
+    }
 }
 
 function drawGrid() {
@@ -207,17 +367,8 @@ function draw() {
   // after game over the spawned piece overlaps the stack: don't draw it
   if (gameOver) return;
 
-  // ghost
-  const gy = ghostY();
-  for (let r = 0; r < current.shape.length; r++)
-    for (let c = 0; c < current.shape[r].length; c++)
-      if (current.shape[r][c])
-        drawBlock(ctx, current.x + c, gy + r, current.shape[r][c], BLOCK, THEMES[theme].ghostAlpha);
-
-  // current piece
-  for (let r = 0; r < current.shape.length; r++)
-    for (let c = 0; c < current.shape[r].length; c++)
-      drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+  drawPiece(ctx, current, current.x, ghostY(), BLOCK, THEMES[theme].ghostAlpha);
+  drawPiece(ctx, current, current.x, current.y, BLOCK);
 }
 
 function drawNext() {
@@ -226,9 +377,7 @@ function drawNext() {
   const shape = next.shape;
   const offX = Math.floor((4 - shape[0].length) / 2);
   const offY = Math.floor((4 - shape.length) / 2);
-  for (let r = 0; r < shape.length; r++)
-    for (let c = 0; c < shape[r].length; c++)
-      drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
+  drawPiece(nextCtx, next, offX, offY, NB);
 }
 
 function endGame() {
@@ -257,7 +406,14 @@ function togglePause() {
 function loop(ts) {
   const dt = ts - lastTime;
   lastTime = ts;
-  dropAccum += dt;
+  if (freezeLeft > 0) {
+    // "freeze" power-up: gravity is stopped, the player can still move and drop
+    freezeLeft = Math.max(0, freezeLeft - dt);
+    dropAccum = 0;
+    showPower(freezeLeft > 0 ? `❄️ ${(freezeLeft / 1000).toFixed(1)}s` : '—');
+  } else {
+    dropAccum += dt;
+  }
   if (dropAccum >= dropInterval) {
     dropAccum = 0;
     if (!collide(current.shape, current.x, current.y + 1)) {
@@ -282,6 +438,10 @@ function init() {
   gameOver = false;
   dropInterval = 1000;
   dropAccum = 0;
+  linesToPowerUp = POWERUP_LINES;
+  powerUpPending = false;
+  freezeLeft = 0;
+  showPower('—');
   lastTime = performance.now();
   next = randomPiece();
   spawn();

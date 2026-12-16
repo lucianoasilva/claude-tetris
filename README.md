@@ -17,6 +17,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
+  - [Power-ups](#power-ups)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -41,6 +42,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
+- **Power-ups aleatorios**: cada 5 líneas aparece una pieza especial (Bomba, Rayo, Tinte, Gravedad o Congelar). Ver [Power-ups](#power-ups).
 - **Pausa** y **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: el modo oscuro es el predeterminado y un botón en el panel lateral alterna al modo claro (se mantiene al reiniciar la partida).
 
@@ -89,6 +91,24 @@ Después abre `http://localhost:8000` en el navegador.
 
 ---
 
+## Power-ups
+
+Cada **5 líneas** eliminadas, la siguiente pieza de la cola (visible en `NEXT`) es un **power-up**: una pieza especial de 1 × 1 con un icono. Se mueve y se suelta como cualquier otra pieza, y al aterrizar se consume y dispara su efecto en ese punto. El tipo se elige al azar:
+
+| Power-up    | Efecto                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 💣 Bomba    | Destruye los bloques del área 3 × 3 centrada donde cae.                                                                                                      |
+| ⚡ Rayo     | Limpia la fila y la columna completas donde cae.                                                                                                             |
+| 🎨 Tinte    | Convierte todos los bloques del color sobre el que cae (o, si cae al suelo, del color más frecuente) en **comodines** ★.                                     |
+| ⏬ Gravedad | Compacta el tablero: cada bloque cae hasta el fondo de su columna y desaparecen los huecos.                                                                 |
+| ❄️ Congelar | Detiene la caída automática durante 5 s (la cuenta atrás se ve en el panel). Se puede seguir moviendo, rotando y soltando la pieza.                          |
+
+- **Comodines**: cada comodín de una fila cubre un hueco de esa misma fila. Una fila se elimina cuando tiene tantos comodines como huecos o más (por ejemplo, 9 bloques con al menos un comodín y 1 hueco).
+- **Puntos**: la Bomba y el Rayo suman 10 puntos por bloque destruido × nivel. Las líneas que se completen después de un efecto (comodines, gravedad) puntúan como siempre.
+- El panel `POWER-UP` muestra el último power-up activado.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -98,7 +118,7 @@ El juego se compone de tres archivos que cooperan:
 Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
-- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza, el botón de tema claro/oscuro y la lista de controles.
+- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `POWER-UP` (último power-up activado o cuenta atrás de Congelar), vista de la siguiente pieza, el botón de tema claro/oscuro y la lista de controles.
 - Un overlay para los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
@@ -109,12 +129,13 @@ Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipo
 
 Contiene toda la lógica del juego. A grandes rasgos:
 
-- **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color (1–7) que identifica la pieza.
+- **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color (1–7) que identifica la pieza; el valor `8` (`WILD`) marca un comodín.
 - **Piezas**: definidas como matrices cuadradas. Para rotar se calcula la transposición + reverso de filas (`rotateCW`).
 - **Detección de colisiones** (`collide`): comprueba que ninguna celda de la pieza salga del tablero ni se solape con bloques ya fijados.
 - **Wall kicks** (`tryRotate`): si la rotación choca, intenta desplazar la pieza ±1 y ±2 columnas antes de descartar el giro.
 - **Game loop** (`loop`): basado en `requestAnimationFrame`, acumula el tiempo transcurrido y baja la pieza una fila cuando se supera `dropInterval`.
-- **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
+- **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa (`isRowComplete`: sin huecos, o con no más huecos que comodines) se elimina y se inserta una vacía en la cima.
+- **Power-ups** (`nextPiece`, `powerUpPiece`, `applyPowerUp`): cada `POWERUP_LINES` líneas se marca un power-up pendiente y la siguiente pieza generada es una de 1 × 1 con la propiedad `power`. En `lockPiece()` no se fija en el tablero: se aplica su efecto (`destroyCell`, `compactBoard`, `mostCommonColor`…) y después se llama a `clearLines()`. Congelar usa `freezeLeft`, que `loop` descuenta en lugar de acumular `dropAccum`.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2` (0.35 en el tema claro).
@@ -130,8 +151,9 @@ init()
   └─ requestAnimationFrame(loop)
         ↓
    loop(timestamp)
-     ├─ acumula dt
+     ├─ acumula dt (o descuenta freezeLeft si Congelar está activo)
      ├─ si dt ≥ dropInterval → baja la pieza o llama a lockPiece()
+     │     └─ lockPiece(): merge() o applyPowerUp() → clearLines() → spawn()
      ├─ draw()  (grid + tablero + ghost + pieza actual)
      └─ requestAnimationFrame(loop)
 
@@ -160,7 +182,7 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (tema oscuro y claro)
-├── game.js         # Toda la lógica del Tetris (~300 líneas)
+├── game.js         # Toda la lógica del Tetris (~450 líneas)
 └── README.md
 ```
 
@@ -175,9 +197,13 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores + comodín   |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+| `POWERUPS`     | Nombre, icono y color de cada power-up   | 5 power-ups           |
+| `POWERUP_LINES` | Líneas necesarias para que aparezca un power-up | `5`         |
+| `POWERUP_BLOCK_SCORE` | Puntos por bloque destruido (Bomba / Rayo) × nivel | `10` |
+| `FREEZE_MS`    | Duración de Congelar en ms               | `5000`                |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 
